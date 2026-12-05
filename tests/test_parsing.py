@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cleaning import UNKNOWN_USER, Deduper, clean_event, clean_lines, parse_line
+from app.core.parsing import UNKNOWN_USER, Deduper, clean_event, clean_lines, parse_line
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_events.jsonl"
 

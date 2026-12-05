@@ -3,7 +3,8 @@
 import json
 import logging
 
-from llm_client import MODEL, get_llm_client
+from app.config import MODEL
+from app.services.llm_client import get_llm_client
 
 logger = logging.getLogger("wikipulse.summary")
 

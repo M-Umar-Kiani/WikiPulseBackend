@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from cleaning import clean_lines
-from stats import RollingStats
+from app.core.parsing import clean_lines
+from app.core.stats import RollingStats
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_events.jsonl"
 

@@ -1,8 +1,8 @@
 import asyncio
 
-import summary
+from app.core.stats import RollingStats
+from app.services import summary
 from fake_llm import FakeLLM
-from stats import RollingStats
 
 
 def snapshot_with_edits() -> dict:

@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-import vandalism
-from cleaning import clean_lines
+from app.core.parsing import clean_lines
+from app.services import vandalism
+from app.services.vandalism import INJECTION_REASON, MARKUP_REASON, assess, heuristic_flags
 from fake_llm import FakeLLM
-from vandalism import INJECTION_REASON, MARKUP_REASON, assess, heuristic_flags
 
 SAMPLE = Path(__file__).resolve().parent.parent / "sample_events.jsonl"
 

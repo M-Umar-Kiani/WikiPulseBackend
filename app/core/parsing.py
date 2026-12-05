@@ -1,6 +1,6 @@
-"""Turn raw recent-change events into small, clean edit dicts.
+"""Turn raw recent-change events into small, clean edit dicts, and drop duplicates.
 
-A clean event looks like:
+A clean event (see Edit in models.py) looks like:
     {"id": str, "type": "edit", "wiki": "enwiki", "title": "Mars", "title_url": str | None,
      "user": "Someone", "bot": False, "comment": "", "timestamp": 1794996000 (seconds),
      "namespace": 0, "old_len": 1000 | None, "new_len": 1202 | None, "size_change": 202 | None}

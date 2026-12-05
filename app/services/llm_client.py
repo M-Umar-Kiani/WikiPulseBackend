@@ -1,9 +1,8 @@
 """Creates the Claude (Anthropic) client, or returns None when no API key is set,
 so every AI feature can fall back to its non-LLM version.
 
-Settings (environment variables):
-    ANTHROPIC_API_KEY   optional; without it the AI features use rules and templates
-    WIKIPULSE_MODEL     default claude-haiku-5-5 (small and cheap: the key has a spending limit)
+ANTHROPIC_API_KEY is optional; without it the AI features use rules and templates.
+The model is set in config.py (WIKIPULSE_MODEL).
 """
 
 import logging
@@ -11,7 +10,6 @@ import os
 
 logger = logging.getLogger("wikipulse.llm")
 
-MODEL = os.environ.get("WIKIPULSE_MODEL", "claude-haiku-5-5")
 TIMEOUT_SECONDS = 15.0
 
 _client = None
