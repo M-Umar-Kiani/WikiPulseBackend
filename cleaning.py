@@ -3,7 +3,7 @@
 A clean event looks like:
     {"id": str, "type": "edit", "wiki": "enwiki", "title": "Mars", "title_url": str | None,
      "user": "Someone", "bot": False, "comment": "", "timestamp": 1794996000 (seconds),
-     "namespace": 0, "size_change": 202 | None}
+     "namespace": 0, "old_len": 1000 | None, "new_len": 1202 | None, "size_change": 202 | None}
 """
 
 import json
@@ -62,8 +62,9 @@ def clean_event(raw: dict) -> dict | None:
         return None
 
     length = raw.get("length") if isinstance(raw.get("length"), dict) else {}
-    old, new = length.get("old"), length.get("new")
-    size_change = new - old if isinstance(old, int) and isinstance(new, int) else None
+    old = length.get("old") if isinstance(length.get("old"), int) else None
+    new = length.get("new") if isinstance(length.get("new"), int) else None
+    size_change = new - old if old is not None and new is not None else None
 
     event_id = meta.get("id") or raw.get("id")
     return {
@@ -77,6 +78,8 @@ def clean_event(raw: dict) -> dict | None:
         "comment": raw.get("comment") if isinstance(raw.get("comment"), str) else "",
         "timestamp": timestamp,
         "namespace": raw.get("namespace") if isinstance(raw.get("namespace"), int) else None,
+        "old_len": old,
+        "new_len": new,
         "size_change": size_change,
     }
 

@@ -15,6 +15,9 @@ def test_empty_stats():
         "as_of": None,
         "edits_per_minute": 0,
         "top_pages": [],
+        "series": [],
+        "wikis": {},
+        "total_seen": 0,
         "window_seconds": 300,
     }
 
@@ -45,11 +48,40 @@ def test_late_event_inside_the_window_is_counted():
     assert stats.latest == 1100
 
 
-def test_event_older_than_the_window_is_ignored():
+def test_event_older_than_the_window_is_left_out_of_top_pages():
     stats = RollingStats()
     stats.add(edit(1000))
-    assert not stats.add(edit(700))  # exactly 300 s old
+    assert stats.add(edit(700))  # exactly 300 s old: kept for the 10-minute series only
     assert stats.top_pages() == [{"wiki": "enwiki", "title": "Mars", "count": 1}]
+
+
+def test_event_older_than_the_series_is_ignored():
+    stats = RollingStats()
+    stats.add(edit(1000))
+    assert not stats.add(edit(400))  # exactly 600 s old
+    assert stats.total_seen == 1
+
+
+def test_per_minute_series_covers_the_last_ten_minutes():
+    stats = RollingStats()
+    stats.add(edit(600))   # minute 10
+    stats.add(edit(1150))  # minute 19
+    stats.add(edit(1170))  # minute 19
+    stats.add(edit(1199))  # minute 19 (latest)
+    series = stats.per_minute_series()
+    assert len(series) == 10
+    assert series[0] == {"minute": 600, "edits": 1}
+    assert series[-1] == {"minute": 1140, "edits": 3}
+    assert sum(point["edits"] for point in series) == 4
+
+
+def test_wiki_counts_are_busiest_first_and_use_the_window():
+    stats = RollingStats()
+    stats.add(edit(500, wiki="dewiki"))  # 300 s before the latest: outside the window
+    stats.add(edit(800, wiki="frwiki"))
+    stats.add(edit(800, wiki="enwiki", title="A"))
+    stats.add(edit(800, wiki="enwiki", title="B"))
+    assert stats.wiki_counts() == {"enwiki": 2, "frwiki": 1}
 
 
 def test_old_seconds_leave_the_top_pages():

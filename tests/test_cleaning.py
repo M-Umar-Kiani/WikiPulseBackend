@@ -51,6 +51,8 @@ def test_clean_event_keeps_the_useful_fields():
         "comment": "Fixed a typo",
         "timestamp": 1794996000,
         "namespace": 0,
+        "old_len": 100,
+        "new_len": 150,
         "size_change": 50,
     }
 
