@@ -1,19 +1,42 @@
-"""WikiPulse starter: reads the Wikimedia recent-change stream and forwards edits to browsers.
+"""WikiPulse back end: reads Wikipedia edits (live stream or the sample file), cleans them,
+keeps rolling stats and pushes both to browsers over a WebSocket.
 
 Run:
     pip install -r requirements.txt
     uvicorn stream_client:app --reload
+
+Settings (environment variables):
+    WIKIPULSE_SOURCE        replay (default) or live
+    WIKIPULSE_REPLAY_FILE   file to replay (default: sample_events.jsonl next to this file)
+    WIKIPULSE_REPLAY_SPEED  1 = real time (default), 10 = ten times faster
+
+WebSocket messages:
+    {"type": "edit", "data": <clean event, see cleaning.py>}   one per edit / new page
+    {"type": "stats", "data": <RollingStats.snapshot()>}     on connect, then every second
 """
 
 import asyncio
 import json
 import logging
+import os
 import random
 from contextlib import asynccontextmanager, suppress
+from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+
+from cleaning import Deduper, clean_event
+from replay import replay
+from stats import COUNTED_TYPES, RollingStats
+
+SOURCE = os.environ.get("WIKIPULSE_SOURCE", "replay").strip().lower()
+REPLAY_FILE = Path(
+    os.environ.get("WIKIPULSE_REPLAY_FILE", Path(__file__).with_name("sample_events.jsonl"))
+)
+REPLAY_SPEED = float(os.environ.get("WIKIPULSE_REPLAY_SPEED", "1"))
+STATS_INTERVAL_SECONDS = 1.0
 
 STREAM_URL = "https://stream.wikimedia.org/v2/stream/recentchange"
 HEADERS = {"User-Agent": "WikiPulse/0.1 (take-home starter)", "Accept": "text/event-stream"}
@@ -31,23 +54,40 @@ logger = logging.getLogger("wikipulse.stream")
 
 # One queue per connected WebSocket.
 clients: dict[WebSocket, asyncio.Queue] = {}
+stats = RollingStats()
+live_deduper = Deduper()
 
 
-def broadcast(event: dict) -> None:
-    """Put the event on every client's queue without waiting."""
+def broadcast(message: dict) -> None:
+    """Put the message on every client's queue without waiting."""
     for queue in clients.values():
         if queue.full():
-            queue.get_nowait()  # drop the oldest event for this slow client
-        queue.put_nowait(event)
+            queue.get_nowait()  # drop the oldest message for this slow client
+        queue.put_nowait(message)
+
+
+def stats_message() -> dict:
+    return {"type": "stats", "data": stats.snapshot()}
+
+
+def publish(event: dict) -> None:
+    """Take one clean event: count it and send it to browsers if it is an edit."""
+    stats.add(event)
+    if event["type"] in COUNTED_TYPES:
+        broadcast({"type": "edit", "data": event})
 
 
 def handle_data(data: str) -> None:
+    """One SSE `data` payload from the live stream."""
     try:
-        event = json.loads(data)
+        raw = json.loads(data)
     except json.JSONDecodeError as error:
         logger.warning("Skipping event that is not valid JSON: %s", error)
         return
-    broadcast(event)
+    event = clean_event(raw) if isinstance(raw, dict) else None
+    if event is None or not live_deduper.is_new(event["id"]):
+        return
+    publish(event)
 
 
 async def read_stream() -> None:
@@ -91,14 +131,29 @@ async def read_stream() -> None:
             backoff = min(backoff * 2, BACKOFF_MAX)
 
 
+async def send_stats_forever() -> None:
+    while True:
+        await asyncio.sleep(STATS_INTERVAL_SECONDS)
+        broadcast(stats_message())
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    reader = asyncio.create_task(read_stream())
-    app.state.reader = reader  # keep a reference so the task is not garbage-collected
+    if SOURCE == "live":
+        source = read_stream()
+    elif SOURCE == "replay":
+        source = replay(REPLAY_FILE, REPLAY_SPEED, publish)
+    else:
+        raise ValueError(f"WIKIPULSE_SOURCE must be 'replay' or 'live', not {SOURCE!r}")
+    logger.info("Source: %s", SOURCE)
+    # Keep references so the tasks are not garbage-collected.
+    app.state.tasks = [asyncio.create_task(source), asyncio.create_task(send_stats_forever())]
     yield
-    reader.cancel()
-    with suppress(asyncio.CancelledError):
-        await reader
+    for task in app.state.tasks:
+        task.cancel()
+    for task in app.state.tasks:
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(lifespan=lifespan)
@@ -112,7 +167,7 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "clients": len(clients)}
+    return {"status": "ok", "source": SOURCE, "clients": len(clients)}
 
 
 async def send_events(ws: WebSocket, queue: asyncio.Queue) -> None:
@@ -132,6 +187,7 @@ async def wait_for_disconnect(ws: WebSocket) -> None:
 async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
     queue: asyncio.Queue = asyncio.Queue(maxsize=CLIENT_QUEUE_SIZE)
+    queue.put_nowait(stats_message())  # the new browser gets the current stats at once
     clients[ws] = queue
     sender = asyncio.create_task(send_events(ws, queue))
     receiver = asyncio.create_task(wait_for_disconnect(ws))
