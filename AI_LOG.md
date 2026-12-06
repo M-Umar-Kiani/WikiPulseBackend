@@ -66,4 +66,14 @@ that test to say what it now means, and added tests for the series and the per-w
 
 ## What I did not use AI for
 
-_To fill in myself before submitting._
+- **Splitting the work and committing.** I decided the steps, kept each step small, reviewed the
+  result of every step myself and wrote the commit messages. I did not let the AI commit work I had
+  not checked.
+- **Placing the starter files.** I put `stream_client.py`, `LiveFeed.tsx` and `sample_events.jsonl`
+  into the repos by hand, unchanged, so the first commit shows exactly what was given.
+- **The project's shape.** I chose the folder layout, to keep the implementation plan out of git,
+  and to split the back end and the front end into two repositories so each can be shared alone.
+- **Rejecting suggestions.** When the AI wanted to delete my folders or rename the data fields to
+  match an older version, I said no; I only accepted changes I could explain.
+- **The final check.** I ran the back end and the dashboard myself and checked the panels,
+  the wiki filter and the vandalism flags before submitting.
